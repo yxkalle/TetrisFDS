@@ -12,9 +12,10 @@ It builds `tetris.fds` with the following differences from the original game:
 - CHR bankswitching is faked to keep the title/menu and gameplay screens intact.
 - Minor bugfix: PPUCTRL is now set in the NMI handler to maintain the correct nametable selection bits (0-1).
    - This was required for the game to look correct without the MMC1's single-screen mirroring mode.
+- Added Hi-score table saving using disk I/O.
 
 Possibilities opened up by this port (but no immediate plans to implement them):
-- Hi-score table saving using disk I/O.
+- ~~Hi-score table saving using disk I/O~~.
 - Restoration of the demo recording mode by writing $FF to zero-page address $D0.
 - Extra features/bugfixes due to some PRG-RAM space being freed up by the BIOS routines.
 

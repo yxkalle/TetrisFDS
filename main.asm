@@ -304,45 +304,9 @@ initRamContinued:
         bne     @zeroOutPages
         dec     tmp2
         bpl     @zeroOutPages
-        lda     initMagic
-        cmp     #$12
-        bne     @initHighScoreTable
-        lda     initMagic+1
-        cmp     #$34
-        bne     @initHighScoreTable
-        lda     initMagic+2
-        cmp     #$56
-        bne     @initHighScoreTable
-        lda     initMagic+3
-        cmp     #$78
-        bne     @initHighScoreTable
-        lda     initMagic+4
-        cmp     #$9A
-        bne     @initHighScoreTable
-        jmp     @continueWarmBootInit
-
-        ldx     #$00
-; Only run on cold boot
-@initHighScoreTable:
-        lda     defaultHighScoresTable,x
-        cmp     #$FF
-        beq     @continueColdBootInit
-        sta     highScoreNames,x
-        inx
-        jmp     @initHighScoreTable
-
-@continueColdBootInit:
-        lda     #$12
-        sta     initMagic
-        lda     #$34
-        sta     initMagic+1
-        lda     #$56
-        sta     initMagic+2
-        lda     #$78
-        sta     initMagic+3
-        lda     #$9A
-        sta     initMagic+4
-@continueWarmBootInit:
+        lda     #$00
+        sta     loadList
+        sta     loadList+1
         ldx     #$89
         stx     rng_seed
         dex
@@ -514,6 +478,8 @@ playState_player2ControlsActiveTetrimino:
 gameMode_legalScreen:
         jsr     loadCHRFromDisk
     .word mainLoadList
+        jsr     loadCHRFromDisk
+    .word highScoreLoadList
         jsr     waitForVBlankAndEnableNmi
         jsr     updateAudio2
         lda     #$00
@@ -4287,8 +4253,6 @@ highScoreEntryScreen:
         lda     #MMC1_4KCHR_32KPRG_H_MIRROR
 .endif
         jsr     setMMC1Control
-        jsr     loadCHRFromDisk
-    .word mainLoadList
         jsr     waitForVBlankAndEnableNmi
         lda     #$09
         jsr     setMusicTrack
@@ -4443,6 +4407,7 @@ highScoreEntryScreen:
         jmp     @renderFrame
 
 @ret:   jsr     updateAudioWaitForNmiAndResetOamStaging
+        jsr     saveHighScoresToDisk
         rts
 
 highScorePosToY:
@@ -5385,6 +5350,7 @@ switch_s_plus_2a = $EAFD
 ; disk access routine
 FetchDirectPtr = $E844
 LoadFiles = $E1F8
+WriteFile = $E239
 FDS_DRIVE_STATUS = $4032
 
 loadCHRFromDisk:
@@ -5411,7 +5377,7 @@ load:
 loadList:
 	.word $0000 ; dummy value which should be overwritten on the first load
 		bne _error ; Check if there is an error
-		rts ; exit if no error
+		jmp waitForVBlankAndEnableNmi ; re-enable NMI before returning
 _error:
 		jsr printError      ;If so print the error code to screen
 _sideError:
@@ -5472,11 +5438,77 @@ diskID:
 mainLoadList:
 	.byte $C0, $C1, $FF ; legal/title/menus + game + Type-A endings at levels 2/12 & 6/16
 
+highScoreLoadList:
+	.byte $D0, $FF ; saved high scores
+
 endingALoadList:
 	.byte $C2, $FF ; Type-A endings + Type-B endings not at level 9/19
 
 endingBLoadList:
 	.byte $C3, $FF ; Type-B endings at level 9/19
+
+saveHighScoresToDisk:
+        ldx     #$1F
+@saveZp:
+        lda     $00,x
+        pha
+        dex
+        bpl     @saveZp
+        jsr     initAPU_status
+@write:
+        jsr     updateAudioWaitForNmiAndDisablePpuRendering
+        jsr     disableNmi
+        lda     #$08
+        jsr     WriteFile
+    .word diskID
+    .word highScoreFileHeader
+        bne     @error
+        ldx     #$00
+@restoreZp:
+        pla
+        sta     $00,x
+        inx
+        cpx     #$20
+        bne     @restoreZp
+        jmp     waitForVBlankAndEnableNmi
+@error:
+        jsr     printError
+        lda     #$00
+        sta     loadList
+        sta     loadList+1
+@waitEject:
+        lda     newlyPressedButtons_player1
+        and     #BUTTON_B
+        bne     @abort
+        lda     FDS_DRIVE_STATUS
+        and     #$01
+        beq     @waitEject
+@waitInsert:
+        lda     newlyPressedButtons_player1
+        and     #BUTTON_B
+        bne     @abort
+        lda     FDS_DRIVE_STATUS
+        and     #$01
+        bne     @waitInsert
+        beq     @write
+@abort:
+        ldx     #$00
+@restoreZpAbort:
+        pla
+        sta     $00,x
+        inx
+        cpx     #$20
+        bne     @restoreZpAbort
+        rts
+
+highScoreFileHeader:
+        .byte   $D0
+        .byte   "HISCORE "
+        .word   $0700
+        .word   $0055
+        .byte   $00
+        .word   $0700
+        .byte   $00
 
 ; faking CHR bankswitching using PPUCTRL pattern table access bits
 changeCHRBank0:
@@ -5528,35 +5560,6 @@ ending_palette:
 
 
 .include "charmap.asm"
-        ;are the following zeros unused entries for each high score table?
-defaultHighScoresTable:
-        .byte  "HOWARD" ;$08,$0F,$17,$01,$12,$04
-        .byte  "OTASAN" ;$0F,$14,$01,$13,$01,$0E
-        .byte  "LANCE " ;$0C,$01,$0E,$03,$05,$2B
-        .byte  $00,$00,$00,$00,$00,$00 ;unused fourth name
-        .byte  "ALEX  " ;$01,$0C,$05,$18,$2B,$2B
-        .byte  "TONY  " ;$14,$0F,$0E,$19,$2B,$2B
-        .byte  "NINTEN" ;$0E,$09,$0E,$14,$05,$0E
-        .byte   $00,$00,$00,$00,$00,$00 ;unused fourth name
-        ;High Scores are stored in BCD
-        .byte   $01,$00,$00 ;Game A 1st Entry Score, 10000
-        .byte   $00,$75,$00 ;Game A 2nd Entry Score, 7500
-        .byte   $00,$50,$00 ;Game A 3rd Entry Score, 5000
-        .byte   $00,$00,$00 ;unused fourth score
-        .byte   $00,$20,$00 ;Game B 1st Entry Score, 2000
-        .byte   $00,$10,$00 ;Game B 2nd Entry Score, 1000
-        .byte   $00,$05,$00 ;Game B 3rd Entry Score, 500
-        .byte   $00,$00,$00 ;unused fourth score
-        .byte   $09 ;Game A 1st Entry Level
-        .byte   $05 ;Game A 2nd Entry Level
-        .byte   $00 ;Game A 3nd Entry Level
-        .byte   $00 ;unused fourth level
-        .byte   $09 ;Game B 1st Entry Level
-        .byte   $05 ;Game B 2nd Entry Level
-        .byte   $00 ;Game B 3rd Entry Level
-        .byte   $00 ;unused fourth level
-        .byte   $FF
-
 ;.segment        "legal_screen_nametable": absolute
 
 legal_screen_nametable:

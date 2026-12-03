@@ -6,7 +6,7 @@
 ; https://github.com/bbbradsmith/NES-ca65-example/tree/fds
 
 ; setting the file count 1 higher than files on disk for the license "bypass" technique
-FILE_COUNT = 8
+FILE_COUNT = 9
 
 .segment "SIDE1A"
 ; block 1
@@ -177,5 +177,42 @@ FILE_COUNT = 8
 .res $1000
 
 ; PRG segments
+.segment "FILE8_HDR"
+.import __FILE8_DAT_SIZE__
+.import __FILE8_DAT_RUN__
+.byte $03
+.byte 8,$D0
+.byte "HISCORE "
+.word __FILE8_DAT_RUN__
+.word __FILE8_DAT_SIZE__
+.byte 0
+.byte $04
+
 .include "main.asm"
 
+.segment "FILE8_DAT"
+.byte "HOWARD"
+.byte "OTASAN"
+.byte "LANCE "
+.byte $00,$00,$00,$00,$00,$00
+.byte "ALEX  "
+.byte "TONY  "
+.byte "NINTEN"
+.byte $00,$00,$00,$00,$00,$00
+.byte $01,$00,$00
+.byte $00,$75,$00
+.byte $00,$50,$00
+.byte $00,$00,$00
+.byte $00,$20,$00
+.byte $00,$10,$00
+.byte $00,$05,$00
+.byte $00,$00,$00
+.byte $09
+.byte $05
+.byte $00
+.byte $00
+.byte $09
+.byte $05
+.byte $00
+.byte $00
+.byte $12,$34,$56,$78,$9A

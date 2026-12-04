@@ -4246,6 +4246,8 @@ highScoreIndexToHighScoreNamesOffset:
 highScoreIndexToHighScoreScoresOffset:
         .byte   $00,$03,$06,$09,$0C,$0F,$12,$15
 highScoreEntryScreen:
+        jsr     loadCHRFromDisk
+    .word mainLoadList
 ;       inc     initRam
 .if NWC = 1
         lda     #$00
